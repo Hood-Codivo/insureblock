@@ -1,0 +1,14 @@
+{
+  "name": "shieldfi-program",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "build": "anchor build",
+    "test": "anchor test"
+  },
+  "devDependencies": {
+    "@coral-xyz/anchor": "^0.32.1",
+    "ts-mocha": "^10.0.0",
+    "typescript": "^5.8.2"
+  }
+}

@@ -6,7 +6,7 @@ export class MonitoringService {
 
   constructor(
     private readonly claimEngine: ClaimEngineService,
-    private readonly intervalMs: number
+    private readonly intervalMs: number,
   ) {}
 
   start() {
@@ -17,9 +17,21 @@ export class MonitoringService {
     this.timer = setInterval(async () => {
       const settled = await this.claimEngine.settleExpiredPolicies();
       if (settled.length > 0) {
-        logger.info({ settledCount: settled.length }, "Processed expired policies");
+        logger.info(
+          { settledCount: settled.length },
+          "Processed expired policies",
+        );
       }
     }, this.intervalMs);
+  }
+
+  stop() {
+    if (!this.timer) {
+      return;
+    }
+
+    clearInterval(this.timer);
+    this.timer = null;
   }
 
   async triggerManualSweep() {
@@ -31,3 +43,5 @@ export class MonitoringService {
     return this.triggerManualSweep();
   }
 }
+
+// mongodb+srv://godwinfriday31_db_user:<db_password>@cluster0.jgapbr2.mongodb.net/

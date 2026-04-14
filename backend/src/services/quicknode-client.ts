@@ -22,6 +22,10 @@ export class QuickNodeClient {
   }
 
   async getTreasuryBalance(address: string) {
+    if (!address || address === "11111111111111111111111111111111") {
+      return 0;
+    }
+
     try {
       const lamports = await this.connection.getBalance(
         new PublicKey(address),

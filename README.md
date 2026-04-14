@@ -56,8 +56,16 @@ The project is structured for hackathon judging and post-hackathon extension:
 5. If you have the Solana toolchain installed, build or test the program from `program/`:
 
    ```bash
+   cd program
    anchor build
    anchor test
+   ```
+
+   Or from the repo root:
+
+   ```bash
+   npm run build:program
+   npm run test:program
    ```
 
 ## Partner Integrations

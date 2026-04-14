@@ -8,7 +8,7 @@ pub mod state;
 use instructions::*;
 use state::PurchaseProtectionArgs;
 
-declare_id!("Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkgMQHg6i4GL5");
+declare_id!("Cf66Hc7JDGXjsnUyG4T2P1WL2RAGaMTXDPSRn2xUfFPK");
 
 #[program]
 pub mod shieldfi {

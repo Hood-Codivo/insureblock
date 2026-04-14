@@ -1,25 +1,37 @@
 import { randomUUID } from "node:crypto";
 
-import { MemoryStore } from "../repositories/memory-store.js";
+import type { Store } from "../repositories/store.js";
 import { PricingService } from "./pricing-service.js";
 import type { CreatePolicyInput } from "../types/shieldfi.js";
+import type { Env } from "../config/env.js";
+import { TreasuryService } from "./treasury-service.js";
 
 export class PolicyService {
   constructor(
-    private readonly store: MemoryStore,
-    private readonly pricingService: PricingService
+    private readonly env: Env,
+    private readonly store: Store,
+    private readonly pricingService: PricingService,
+    private readonly treasuryService: TreasuryService,
   ) {}
 
-  listPolicies(wallet?: string) {
-    return this.store.getPolicies(wallet);
+  async listPolicies(wallet?: string) {
+    return this.store.listPolicies(wallet);
   }
 
   async createPolicy(input: CreatePolicyInput) {
-    const quote = await this.pricingService.quote(input.quote);
+    if (!input.signature) {
+      throw new Error(
+        "A confirmed treasury payment signature is required before creating a policy.",
+      );
+    }
 
-    const policy = this.store.createPolicy({
-      id: `POL-${randomUUID().slice(0, 5).toUpperCase()}`,
+    const quote = input.quote;
+    this.pricingService.validate(quote);
+
+    const policy = await this.store.createPolicy({
+      id: input.policyId ?? `POL-${randomUUID().slice(0, 5).toUpperCase()}`,
       wallet: input.wallet,
+      tradeId: input.tradeId,
       token: quote.token,
       protectedAmount: quote.amount,
       entryPrice: quote.currentPrice,
@@ -37,20 +49,28 @@ export class PolicyService {
       transactionSignature: input.signature
     });
 
-    const vault = this.store.getVault();
-    this.store.updateVault({
-      premiumRevenue: vault.premiumRevenue + quote.premium,
-      totalTreasuryBalance: vault.totalTreasuryBalance + quote.premium,
-      availablePayoutLiquidity: vault.availablePayoutLiquidity + quote.premium
+    const protocolRevenueAmount = Number(
+      (quote.premium * (this.env.PROTOCOL_PREMIUM_SHARE_BPS / 10_000)).toFixed(6)
+    );
+    await this.treasuryService.recordPremiumRevenue({
+      totalPremiumAmount: quote.premium,
+      reserveRevenueAmount: Number((quote.premium - protocolRevenueAmount).toFixed(6)),
+      protocolRevenueAmount
     });
 
-    this.store.recordHistory({
+    if (input.tradeId) {
+      await this.store.updateTrade(input.tradeId, {
+        policyId: policy.id,
+      });
+    }
+
+    await this.store.recordHistory({
       id: `HIST-${randomUUID().slice(0, 6).toUpperCase()}`,
       type: "purchase",
       token: quote.token,
       amount: quote.premium,
       status: "confirmed",
-      signature: input.signature ?? "pending-signature",
+      signature: input.signature,
       timestamp: new Date().toISOString(),
       description: `Purchased ${quote.durationHours}h protection for ${quote.amount} ${quote.token} at a ${quote.downsidePercent}% threshold`,
       wallet: input.wallet
@@ -59,12 +79,11 @@ export class PolicyService {
     return policy;
   }
 
-  updateMarketPrice(policyId: string, liveMarketPrice: number) {
+  async updateMarketPrice(policyId: string, liveMarketPrice: number) {
     return this.store.updatePolicy(policyId, { liveMarketPrice });
   }
 
-  findPolicy(id: string) {
+  async findPolicy(id: string) {
     return this.store.findPolicy(id);
   }
 }
-

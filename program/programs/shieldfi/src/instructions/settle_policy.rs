@@ -42,8 +42,10 @@ pub fn handler(ctx: Context<SettlePolicy>, settlement_price_e6: u64) -> Result<(
     );
 
     {
-        let mut treasury_lamports = treasury.to_account_info().try_borrow_mut_lamports()?;
-        let mut holder_lamports = ctx.accounts.holder.to_account_info().try_borrow_mut_lamports()?;
+        let treasury_info = treasury.to_account_info();
+        let holder_info = ctx.accounts.holder.to_account_info();
+        let mut treasury_lamports = treasury_info.try_borrow_mut_lamports()?;
+        let mut holder_lamports = holder_info.try_borrow_mut_lamports()?;
 
         require!(
             **treasury_lamports >= policy.payout_amount,

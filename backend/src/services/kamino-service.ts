@@ -5,13 +5,20 @@ export class KaminoService {
   constructor(private readonly env: Env) {}
 
   async enrichVaultSnapshot(snapshot: VaultSnapshot) {
+    if (
+      snapshot.deployedToYield <= 0 ||
+      snapshot.yieldProvider?.trim().toLowerCase() !== "kamino"
+    ) {
+      return snapshot;
+    }
+
     if (!this.env.KAMINO_API_BASE_URL || !this.env.KAMINO_VAULT_ADDRESS) {
       return snapshot;
     }
 
     try {
       const url = new URL(
-        `/vaults/${this.env.KAMINO_VAULT_ADDRESS}`,
+        `/vaults/${snapshot.yieldVaultAddress ?? this.env.KAMINO_VAULT_ADDRESS}`,
         this.env.KAMINO_API_BASE_URL
       );
       const response = await fetch(url);
@@ -23,10 +30,7 @@ export class KaminoService {
       return {
         ...snapshot,
         apy: Number(payload.apy ?? snapshot.apy),
-        yieldGenerated: Number(payload.yieldGenerated ?? snapshot.yieldGenerated),
-        totalTreasuryBalance: Number(
-          payload.totalValueLocked ?? snapshot.totalTreasuryBalance
-        )
+        yieldGenerated: Number(payload.yieldGenerated ?? snapshot.yieldGenerated)
       };
     } catch {
       return snapshot;

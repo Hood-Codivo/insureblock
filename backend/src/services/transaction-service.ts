@@ -1,14 +1,14 @@
-import { MemoryStore } from "../repositories/memory-store.js";
+import type { Store } from "../repositories/store.js";
 import { QuickNodeClient } from "./quicknode-client.js";
 
 export class TransactionService {
   constructor(
-    private readonly store: MemoryStore,
+    private readonly store: Store,
     private readonly quicknode: QuickNodeClient
   ) {}
 
   async getHistory(wallet?: string) {
-    const local = this.store.getHistory(wallet);
+    const local = await this.store.getHistory(wallet);
 
     if (!wallet || wallet === "guest") {
       return local;
@@ -29,4 +29,3 @@ export class TransactionService {
     );
   }
 }
-

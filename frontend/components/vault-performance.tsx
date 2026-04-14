@@ -14,11 +14,53 @@ import { formatSol } from "@/lib/format";
 import type { VaultSnapshot } from "@/lib/types";
 
 export function VaultPerformance({ snapshot }: { snapshot: VaultSnapshot }) {
+  const deployedLabel = snapshot.yieldProvider
+    ? `Deployed to ${snapshot.yieldProvider}`
+    : "Deployed to yield";
+
+  if (snapshot.chart.length === 0) {
+    return (
+      <div className="data-card chart-card">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">On-chain treasury overview</p>
+            <h2>Historical yield data is not tracked by the current program</h2>
+          </div>
+        </div>
+
+        <p className="hero-text">
+          ShieldFi&apos;s deployed program exposes live treasury balances, premium
+          revenue, and claims paid. Time-series yield metrics will appear once a
+          dedicated analytics layer is wired in.
+        </p>
+
+        <div className="vault-signal-grid">
+          <div>
+            <p className="mini-label">Available liquidity</p>
+            <strong>{formatSol(snapshot.availablePayoutLiquidity)}</strong>
+          </div>
+          <div>
+            <p className="mini-label">Treasury wallet</p>
+            <strong>{formatSol(snapshot.treasuryWalletBalance)}</strong>
+          </div>
+          <div>
+            <p className="mini-label">{deployedLabel}</p>
+            <strong>{formatSol(snapshot.deployedToYield)}</strong>
+          </div>
+          <div>
+            <p className="mini-label">Treasury TVL</p>
+            <strong>{formatSol(snapshot.totalTreasuryBalance)}</strong>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="data-card chart-card">
       <div className="section-heading">
         <div>
-          <p className="eyebrow">Kamino yield overview</p>
+          <p className="eyebrow">On-chain treasury overview</p>
           <h2>Vault performance and payout resilience</h2>
         </div>
       </div>
@@ -68,20 +110,20 @@ export function VaultPerformance({ snapshot }: { snapshot: VaultSnapshot }) {
 
       <div className="vault-signal-grid">
         <div>
-          <p className="mini-label">Available liquidity</p>
-          <strong>{formatSol(snapshot.availablePayoutLiquidity)}</strong>
+          <p className="mini-label">Treasury wallet</p>
+          <strong>{formatSol(snapshot.treasuryWalletBalance)}</strong>
         </div>
         <div>
-          <p className="mini-label">Treasury TVL</p>
-          <strong>{formatSol(snapshot.totalTreasuryBalance)}</strong>
+          <p className="mini-label">{deployedLabel}</p>
+          <strong>{formatSol(snapshot.deployedToYield)}</strong>
         </div>
         <div>
           <p className="mini-label">Net APY</p>
           <strong>{snapshot.apy.toFixed(2)}%</strong>
         </div>
         <div>
-          <p className="mini-label">Utilization</p>
-          <strong>{snapshot.vaultUtilization.toFixed(1)}%</strong>
+          <p className="mini-label">Available liquidity</p>
+          <strong>{formatSol(snapshot.availablePayoutLiquidity)}</strong>
         </div>
       </div>
     </div>

@@ -1,6 +1,6 @@
 import clsx from "clsx";
 
-import { formatSol } from "@/lib/format";
+import { formatSol, shortAddress } from "@/lib/format";
 import type { HistoryItem } from "@/lib/types";
 
 export function TransactionTable({ items }: { items: HistoryItem[] }) {
@@ -26,6 +26,13 @@ export function TransactionTable({ items }: { items: HistoryItem[] }) {
             </tr>
           </thead>
           <tbody>
+            {items.length === 0 && (
+              <tr>
+                <td colSpan={6}>
+                  No ShieldFi activity found for this wallet yet.
+                </td>
+              </tr>
+            )}
             {items.map((item) => (
               <tr key={item.id}>
                 <td>{item.type.replace("_", " ")}</td>
@@ -36,7 +43,7 @@ export function TransactionTable({ items }: { items: HistoryItem[] }) {
                     {item.status}
                   </span>
                 </td>
-                <td>{item.signature}</td>
+                <td title={item.signature}>{shortAddress(item.signature)}</td>
                 <td>{new Date(item.timestamp).toLocaleString()}</td>
               </tr>
             ))}
@@ -46,4 +53,3 @@ export function TransactionTable({ items }: { items: HistoryItem[] }) {
     </div>
   );
 }
-

@@ -7,17 +7,18 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "ShieldFi",
-  description: "Downside protection and on-chain insurance coverage for Solana traders."
+  description:
+    "Downside protection and on-chain insurance coverage for Solana traders.",
 };
 
 export default function RootLayout({
-  children
+  children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
     <html lang="en">
-      <body>
+      <body suppressHydrationWarning>
         <Providers>
           <div className="app-frame">
             <div className="ambient ambient-a" />

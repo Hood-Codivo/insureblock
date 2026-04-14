@@ -5,6 +5,7 @@ import clsx from "clsx";
 
 import { formatCountdown, formatCurrency, formatSol } from "@/lib/format";
 import type { Policy } from "@/lib/types";
+import { shortAddress } from "@/lib/format";
 
 export function PolicyTable({ policies }: { policies: Policy[] }) {
   const [, setTick] = useState(0);
@@ -43,9 +44,16 @@ export function PolicyTable({ policies }: { policies: Policy[] }) {
             </tr>
           </thead>
           <tbody>
+            {policies.length === 0 && (
+              <tr>
+                <td colSpan={10}>
+                  No protection policies found for the connected wallet yet.
+                </td>
+              </tr>
+            )}
             {policies.map((policy) => (
               <tr key={policy.id}>
-                <td>{policy.id}</td>
+                <td title={policy.id}>{shortAddress(policy.id)}</td>
                 <td>{policy.token}</td>
                 <td>{formatSol(policy.protectedAmount)}</td>
                 <td>{formatCurrency(policy.entryPrice)}</td>
@@ -67,4 +75,3 @@ export function PolicyTable({ policies }: { policies: Policy[] }) {
     </div>
   );
 }
-

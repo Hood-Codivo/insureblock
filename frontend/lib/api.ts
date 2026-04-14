@@ -1,124 +1,157 @@
-import {
-  buildDemoQuote,
-  demoHistory,
-  demoPolicies,
-  demoStats,
-  demoVault
-} from "@/lib/demo-data";
 import type {
+  AssetSnapshot,
+  ExecuteTradePayload,
+  ExecuteTradeResult,
   HistoryItem,
+  LiquidityPositionSnapshot,
+  MarketSnapshot,
   Policy,
+  PortfolioSnapshot,
   PricingQuote,
   PricingQuoteRequest,
   PurchasePolicyPayload,
   ShieldStats,
+  TradeQuote,
+  TradeQuoteRequest,
+  TradeRecord,
   VaultActionPayload,
-  VaultSnapshot
+  VaultSnapshot,
+  YieldActionPayload
 } from "@/lib/types";
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8787";
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8787";
 
-async function requestJson<T>(
-  path: string,
-  init: RequestInit | undefined,
-  fallback: T
-): Promise<T> {
-  try {
-    const response = await fetch(`${API_BASE}${path}`, {
-      ...init,
-      headers: {
-        "Content-Type": "application/json",
-        ...(init?.headers ?? {})
-      },
-      cache: "no-store"
-    });
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      ...(init?.headers ?? {})
+    },
+    cache: "no-store"
+  });
 
-    if (!response.ok) {
-      throw new Error(`Request failed with ${response.status}`);
-    }
-
-    return (await response.json()) as T;
-  } catch {
-    return fallback;
+  if (!response.ok) {
+    const message = await response.text();
+    throw new Error(message || `Request failed with ${response.status}`);
   }
+
+  return (await response.json()) as T;
 }
 
 export const api = {
   getStats() {
-    return requestJson<ShieldStats>("/api/stats", undefined, demoStats);
+    return requestJson<ShieldStats>("/api/stats");
   },
-  getPolicies(wallet?: string) {
-    const query = wallet ? `?wallet=${encodeURIComponent(wallet)}` : "";
-    return requestJson<Policy[]>(
-      `/api/policies${query}`,
-      undefined,
-      demoPolicies
+  getTradingAssets() {
+    return requestJson<AssetSnapshot[]>("/api/trading/assets");
+  },
+  getMarket(symbol = "SOL", interval = "15m") {
+    return requestJson<MarketSnapshot>(
+      `/api/trading/market?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}`
+    );
+  },
+  getTradeQuote(payload: TradeQuoteRequest) {
+    return requestJson<TradeQuote>("/api/trading/quote", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  },
+  executeTrade(payload: ExecuteTradePayload) {
+    return requestJson<ExecuteTradeResult>("/api/trading/execute", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  },
+  getTrades(wallet?: string) {
+    const params = wallet ? `?wallet=${encodeURIComponent(wallet)}` : "";
+    return requestJson<TradeRecord[]>(`/api/trades${params}`);
+  },
+  getPortfolio(wallet?: string) {
+    if (!wallet) {
+      return Promise.resolve(null as PortfolioSnapshot | null);
+    }
+
+    return requestJson<PortfolioSnapshot>(
+      `/api/portfolio?wallet=${encodeURIComponent(wallet)}`
     );
   },
   getVault() {
-    return requestJson<VaultSnapshot>("/api/vault", undefined, demoVault);
+    return requestJson<VaultSnapshot>("/api/vault");
+  },
+  getVaultPosition(wallet?: string) {
+    if (!wallet) {
+      return Promise.resolve(null as LiquidityPositionSnapshot | null);
+    }
+
+    return requestJson<LiquidityPositionSnapshot | null>(
+      `/api/vault/position?wallet=${encodeURIComponent(wallet)}`
+    );
   },
   getHistory(wallet?: string) {
-    const query = wallet ? `?wallet=${encodeURIComponent(wallet)}` : "";
-    return requestJson<HistoryItem[]>(
-      `/api/history${query}`,
-      undefined,
-      demoHistory
-    );
+    const params = wallet ? `?wallet=${encodeURIComponent(wallet)}` : "";
+    return requestJson<HistoryItem[]>(`/api/history${params}`);
+  },
+  getPolicies(wallet?: string) {
+    const params = wallet ? `?wallet=${encodeURIComponent(wallet)}` : "";
+    return requestJson<Policy[]>(`/api/policies${params}`);
   },
   getQuote(payload: PricingQuoteRequest) {
-    return requestJson<PricingQuote>(
-      "/api/pricing/quote",
-      {
-        method: "POST",
-        body: JSON.stringify(payload)
-      },
-      buildDemoQuote(payload)
-    );
+    return requestJson<PricingQuote>("/api/pricing/quote", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
   },
   createPolicy(payload: PurchasePolicyPayload) {
-    return requestJson<Policy>(
-      "/api/policies",
+    return requestJson<Policy>("/api/policies", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  },
+  depositVault(payload: VaultActionPayload) {
+    return requestJson<{ ok: true; message: string; snapshot: VaultSnapshot }>(
+      "/api/vault/deposit",
       {
         method: "POST",
         body: JSON.stringify(payload)
-      },
-      {
-        id: `POL-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
-        wallet: payload.wallet,
-        token: payload.quote.token,
-        protectedAmount: payload.quote.amount,
-        entryPrice: payload.quote.currentPrice,
-        triggerPrice: payload.quote.triggerPrice,
-        durationHours: payload.quote.durationHours,
-        expiryTimestamp: new Date(
-          Date.now() + payload.quote.durationHours * 60 * 60 * 1000
-        ).toISOString(),
-        premiumPaid: payload.quote.premium,
-        payoutAmount: payload.quote.maxPayout,
-        status: "active",
-        liveMarketPrice: payload.quote.currentPrice,
-        claimed: false,
-        transactionSignature: payload.signature
       }
     );
   },
-  submitVaultAction(payload: VaultActionPayload) {
-    const path =
-      payload.action === "deposit" ? "/api/vault/deposit" : "/api/vault/withdraw";
-
-    return requestJson<{ ok: boolean; message: string }>(
-      path,
+  withdrawVault(payload: VaultActionPayload) {
+    return requestJson<{ ok: true; message: string; snapshot: VaultSnapshot }>(
+      "/api/vault/withdraw",
       {
         method: "POST",
         body: JSON.stringify(payload)
-      },
-      {
-        ok: true,
-        message: `${payload.action} request recorded`
       }
     );
+  },
+  deployYield(payload: YieldActionPayload) {
+    return requestJson<{ ok: true; message: string; snapshot: VaultSnapshot }>(
+      "/api/vault/deploy-yield",
+      {
+        method: "POST",
+        body: JSON.stringify(payload)
+      }
+    );
+  },
+  recallYield(payload: YieldActionPayload) {
+    return requestJson<{ ok: true; message: string; snapshot: VaultSnapshot }>(
+      "/api/vault/recall-yield",
+      {
+        method: "POST",
+        body: JSON.stringify(payload)
+      }
+    );
+  },
+  async getSolPrice() {
+    const quote = await api.getQuote({
+      token: "SOL",
+      amount: 1,
+      durationHours: 24,
+      downsidePercent: 10
+    });
+
+    return quote.currentPrice;
   }
 };
-

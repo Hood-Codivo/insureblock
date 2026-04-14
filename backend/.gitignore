@@ -1,0 +1,45 @@
+node_modules/
+coverage/
+.turbo/
+.npm/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# TypeScript
+*.tsbuildinfo
+
+# Environment files and local secrets
+.env
+.env.*
+!.env.example
+!**/.env.example
+sponsor-keys/
+
+# Next.js build output
+.next/
+.next-frontend-out/
+frontend/.next/
+frontend/.next-build/
+frontend/.next-out/
+frontend/.shieldfi-prod/
+
+# Backend build output
+dist/
+backend/dist/
+backend/.cache/
+
+# Anchor / Solana / Rust artifacts
+program/target/
+program/.anchor/
+program/.solana/
+program/test-ledger/
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+.idea/

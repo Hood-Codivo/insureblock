@@ -37,8 +37,10 @@ pub fn handler(ctx: Context<WithdrawLiquidity>, amount: u64) -> Result<()> {
     );
 
     {
-        let mut treasury_lamports = ctx.accounts.treasury.to_account_info().try_borrow_mut_lamports()?;
-        let mut owner_lamports = ctx.accounts.owner.to_account_info().try_borrow_mut_lamports()?;
+        let treasury_info = ctx.accounts.treasury.to_account_info();
+        let owner_info = ctx.accounts.owner.to_account_info();
+        let mut treasury_lamports = treasury_info.try_borrow_mut_lamports()?;
+        let mut owner_lamports = owner_info.try_borrow_mut_lamports()?;
 
         require!(
             **treasury_lamports >= amount,

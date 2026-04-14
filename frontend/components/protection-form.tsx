@@ -8,13 +8,18 @@ import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { toast } from "sonner";
 
 import { api } from "@/lib/api";
-import { buildDemoQuote } from "@/lib/demo-data";
+import { createEmptyQuote } from "@/lib/empty-state";
 import { formatCurrency, formatSol, shortAddress } from "@/lib/format";
-import { buildProtectionTransaction } from "@/lib/shieldfi-transaction";
+import {
+  buildPremiumPaymentTransaction,
+  getSimulationErrorMessage,
+  isTreasuryVaultReady,
+  prepareProtectionPurchase,
+} from "@/lib/shieldfi-client";
 import {
   buildSolflareBrowseUrl,
   getCurrentAppUrl,
-  isMobileDevice
+  isMobileDevice,
 } from "@/lib/solflare";
 import type { PricingQuote } from "@/lib/types";
 
@@ -22,7 +27,7 @@ const durations = [
   { label: "24h", value: 24 },
   { label: "48h", value: 48 },
   { label: "72h", value: 72 },
-  { label: "7d", value: 168 }
+  { label: "7d", value: 168 },
 ];
 
 export function ProtectionForm() {
@@ -34,12 +39,12 @@ export function ProtectionForm() {
   const [durationHours, setDurationHours] = useState(72);
   const [downsidePercent, setDownsidePercent] = useState(30);
   const [quote, setQuote] = useState<PricingQuote>(
-    buildDemoQuote({
+    createEmptyQuote({
       token: "SOL",
       amount: 10,
       durationHours: 72,
-      downsidePercent: 30
-    })
+      downsidePercent: 30,
+    }),
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -51,11 +56,23 @@ export function ProtectionForm() {
         token,
         amount,
         durationHours,
-        downsidePercent
+        downsidePercent,
       })
       .then((next) => {
         if (active) {
           setQuote(next);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setQuote(
+            createEmptyQuote({
+              token,
+              amount,
+              durationHours,
+              downsidePercent,
+            }),
+          );
         }
       });
 
@@ -66,45 +83,79 @@ export function ProtectionForm() {
 
   const handlePurchase = async () => {
     if (!wallet.publicKey || !wallet.sendTransaction) {
-      toast.error("Connect Solflare to simulate and submit the purchase.");
+      toast.error("Connect Solflare before buying protection.");
+      return;
+    }
+
+    if (quote.currentPrice <= 0) {
+      toast.error("Wait for a live quote before buying protection.");
       return;
     }
 
     setIsSubmitting(true);
 
     try {
-      const transaction = await buildProtectionTransaction({
-        wallet,
-        quote,
-        connection
-      });
+      const walletAddress = wallet.publicKey.toBase58();
+      const onChainReady = await isTreasuryVaultReady(connection);
+      let signature: string;
+      let policyId: string | undefined;
 
-      const simulation = await connection.simulateTransaction(transaction);
-      if (simulation.value.err) {
-        throw new Error("Simulation failed. Review treasury settings and try again.");
+      if (onChainReady) {
+        const { transaction, policyAddress } = await prepareProtectionPurchase(
+          connection,
+          wallet.publicKey,
+          quote,
+        );
+        const simulation = await connection.simulateTransaction(transaction);
+        if (simulation.value.err) {
+          throw new Error(getSimulationErrorMessage(simulation.value.logs));
+        }
+
+        signature = await wallet.sendTransaction(transaction, connection);
+        await connection.confirmTransaction(signature, "confirmed");
+        policyId = policyAddress.toBase58();
+      } else {
+        const transaction = await buildPremiumPaymentTransaction(
+          connection,
+          wallet.publicKey,
+          quote.premium,
+        );
+        const simulation = await connection.simulateTransaction(transaction);
+        if (simulation.value.err) {
+          throw new Error(getSimulationErrorMessage(simulation.value.logs));
+        }
+
+        signature = await wallet.sendTransaction(transaction, connection);
+        await connection.confirmTransaction(signature, "confirmed");
       }
 
-      const signature = await wallet.sendTransaction(transaction, connection);
-      await connection.confirmTransaction(signature, "confirmed");
-
       await api.createPolicy({
-        wallet: wallet.publicKey.toBase58(),
+        wallet: walletAddress,
         quote,
-        signature
+        signature,
+        policyId,
       });
 
-      toast.success("Protection purchased successfully.");
+      toast.success(
+        onChainReady
+          ? "Protection purchased successfully."
+          : "Premium paid to the treasury and policy recorded.",
+      );
       router.push("/dashboard");
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : "Purchase failed unexpectedly.";
+        error instanceof Error
+          ? error.message
+          : "Purchase failed unexpectedly.";
       toast.error(message);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const mobileSolflareUrl = buildSolflareBrowseUrl(getCurrentAppUrl("/protect"));
+  const mobileSolflareUrl = buildSolflareBrowseUrl(
+    getCurrentAppUrl("/protect"),
+  );
 
   return (
     <section className="protect-grid">
@@ -122,7 +173,10 @@ export function ProtectionForm() {
         <div className="field-grid">
           <label className="field">
             <span>Token</span>
-            <select value={token} onChange={(event) => setToken(event.target.value)}>
+            <select
+              value={token}
+              onChange={(event) => setToken(event.target.value)}
+            >
               <option value="SOL">SOL</option>
             </select>
           </label>
@@ -144,7 +198,9 @@ export function ProtectionForm() {
             <button
               key={option.value}
               type="button"
-              className={option.value === durationHours ? "chip active" : "chip"}
+              className={
+                option.value === durationHours ? "chip active" : "chip"
+              }
               onClick={() => setDurationHours(option.value)}
             >
               {option.label}
@@ -196,10 +252,16 @@ export function ProtectionForm() {
             type="button"
             className="primary-button"
             onClick={handlePurchase}
-            disabled={isSubmitting}
+            disabled={isSubmitting || quote.currentPrice <= 0}
           >
             <ShieldCheck size={18} />
-            <span>{isSubmitting ? "Submitting..." : "Simulate + Buy Protection"}</span>
+            <span>
+              {isSubmitting
+                ? "Submitting..."
+                : quote.currentPrice > 0
+                  ? "Buy Protection"
+                  : "Fetching Live Quote..."}
+            </span>
           </button>
           <Link href="/dashboard" className="secondary-button">
             <WalletCards size={18} />
@@ -227,10 +289,11 @@ export function ProtectionForm() {
         <article className="insight-card warning">
           <AlertTriangle size={20} />
           <div>
-            <h3>Before mainnet launch</h3>
+            <h3>Purchase routing</h3>
             <p>
-              Set a real treasury wallet, deploy the Anchor program, and replace
-              the default program ID placeholders before accepting production funds.
+              ShieldFi uses the live devnet program when the treasury account
+              is available. If not, ShieldFi falls back to a signed premium
+              transfer into the treasury wallet before recording the policy.
             </p>
           </div>
         </article>

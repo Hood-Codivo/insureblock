@@ -1,17 +1,33 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, BarChart3, ShieldCheck, Wallet2 } from "lucide-react";
+import type { Route } from "next";
+import { ArrowRight, BarChart3, CandlestickChart, ShieldCheck, Wallet2 } from "lucide-react";
 
 import { StatCard } from "@/components/stat-card";
 import { WalletButton } from "@/components/wallet-button";
 import { usePollingQuery } from "@/hooks/use-polling-query";
 import { api } from "@/lib/api";
-import { demoStats } from "@/lib/demo-data";
+import { createEmptyQuote, EMPTY_STATS } from "@/lib/empty-state";
 import { formatCompact, formatCurrency, formatSol } from "@/lib/format";
 
+const HERO_QUOTE_REQUEST = {
+  token: "SOL",
+  amount: 10,
+  durationHours: 72,
+  downsidePercent: 30
+} as const;
+
+const TRADE_ROUTE = "/trade" as Route;
+const INSURANCE_ROUTE = "/insurance" as Route;
+
 export default function LandingPage() {
-  const { data: stats } = usePollingQuery(() => api.getStats(), demoStats, 15000);
+  const { data: stats } = usePollingQuery(() => api.getStats(), EMPTY_STATS, 15000);
+  const { data: quote } = usePollingQuery(
+    () => api.getQuote(HERO_QUOTE_REQUEST),
+    createEmptyQuote(HERO_QUOTE_REQUEST),
+    15000
+  );
 
   return (
     <div className="stack-layout">
@@ -26,9 +42,13 @@ export default function LandingPage() {
           </p>
 
           <div className="hero-actions">
-            <Link href="/protect" className="primary-button">
+            <Link href={TRADE_ROUTE} className="primary-button">
+              <CandlestickChart size={18} />
+              <span>Open Trading Terminal</span>
+            </Link>
+            <Link href={INSURANCE_ROUTE} className="secondary-button">
               <ShieldCheck size={18} />
-              <span>Protect My Assets</span>
+              <span>View Insurance</span>
             </Link>
             <WalletButton />
           </div>
@@ -40,7 +60,7 @@ export default function LandingPage() {
             </div>
             <div>
               <BarChart3 size={18} />
-              <span>QuickNode-backed live policy and treasury telemetry</span>
+              <span>Live devnet policy and treasury telemetry from ShieldFi accounts</span>
             </div>
           </div>
         </div>
@@ -62,10 +82,10 @@ export default function LandingPage() {
             <p>72h protection on 10 SOL at a 30% threshold</p>
             <div className="snapshot-value">
               <span>Indicative quote</span>
-              <strong>0.54 SOL premium</strong>
+              <strong>{formatSol(quote.premium, 3)}</strong>
             </div>
-            <Link href="/protect" className="text-link">
-              Build your policy <ArrowRight size={16} />
+            <Link href={TRADE_ROUTE} className="text-link">
+              Trade with protection <ArrowRight size={16} />
             </Link>
           </div>
         </div>
@@ -93,31 +113,33 @@ export default function LandingPage() {
 
       <section className="feature-grid">
         <article className="feature-card">
-          <p className="eyebrow">QuickNode core</p>
-          <h2>Low-latency reads, monitoring, and settlement checks</h2>
+          <p className="eyebrow">Execution layer</p>
+          <h2>Trading terminal with routed swaps and price structure</h2>
           <p>
-            ShieldFi routes policy lifecycle monitoring, treasury balance reads,
-            and wallet history retrieval through QuickNode RPC and websocket flows.
+            The platform now exposes a dedicated trading surface with market
+            candles, routed quote previews, and wallet-linked execution records
+            designed for active traders instead of dashboard-only navigation.
           </p>
         </article>
         <article className="feature-card">
-          <p className="eyebrow">Solflare UX</p>
-          <h2>Wallet-native insurance checkout</h2>
+          <p className="eyebrow">Risk layer</p>
+          <h2>Post-trade protection becomes part of execution</h2>
           <p>
-            Users can connect, simulate, sign, and inspect policy purchases
-            without leaving the dashboard, with mobile-friendly deep linking built in.
+            Traders can route the swap first, then immediately purchase loss
+            protection on the resulting position instead of bouncing between
+            separate protocols for execution and risk management.
           </p>
         </article>
         <article className="feature-card">
-          <p className="eyebrow">Kamino treasury layer</p>
-          <h2>Idle capital routed toward productive yield</h2>
+          <p className="eyebrow">Reserve economics</p>
+          <h2>Underwriting capital, premium flow, and protocol revenue</h2>
           <p>
-            Treasury metrics are shaped for yield management, payout liquidity
-            visibility, and future vault routing through Kamino strategies.
+            ShieldFi is evolving from a single treasury page into a product with
+            separated reserve accounting, trade-linked premium flow, and a
+            dedicated interface for LP underwriting capital.
           </p>
         </article>
       </section>
     </div>
   );
 }
-

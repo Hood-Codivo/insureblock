@@ -23,7 +23,12 @@ import {
   EMPTY_TRADES,
 } from "@/lib/empty-state";
 import { formatCurrency, formatSol, shortAddress } from "@/lib/format";
-import { buildProtectionTransaction } from "@/lib/shieldfi-client";
+import {
+  buildPremiumPaymentTransaction,
+  getSimulationErrorMessage,
+  isTreasuryVaultReady,
+  prepareProtectionPurchase,
+} from "@/lib/shieldfi-client";
 import type {
   AssetSnapshot,
   TradeQuote,
@@ -180,57 +185,111 @@ export function TradingTerminal() {
   };
 
   const handleExecute = async () => {
-    if (!wallet.publicKey || !wallet.signTransaction || !wallet.sendTransaction) {
-      toast.error("Connect Solflare and enable transaction signing before trading.");
+    if (!wallet.publicKey) {
+      toast.error("Connect Solflare before executing a trade.");
       return;
     }
 
-    if (!quote.executable || !quote.unsignedTransaction) {
+    if (!quote.executable) {
       toast.error(
         quote.warning ??
-          "This quote is not executable right now. Check backend Jupiter connectivity.",
+          "This quote is not executable right now. Refresh the quote and try again.",
       );
+      return;
+    }
+
+    const needsLiveSignature = Boolean(quote.unsignedTransaction && quote.requestId);
+    if (needsLiveSignature && !wallet.signTransaction) {
+      toast.error("This wallet cannot sign the Jupiter swap transaction.");
+      return;
+    }
+
+    if (protectionEnabled && quote.protectionQuote && !wallet.sendTransaction) {
+      toast.error("This wallet cannot submit the follow-up protection transaction.");
       return;
     }
 
     setIsExecuting(true);
 
     try {
-      const transaction = VersionedTransaction.deserialize(
-        Buffer.from(quote.unsignedTransaction, "base64"),
-      );
-      const signed = await wallet.signTransaction(transaction);
-      const signedTransaction = Buffer.from(signed.serialize()).toString("base64");
-
-      const trade = await api.executeTrade({
+      const payload: Parameters<typeof api.executeTrade>[0] = {
         wallet: wallet.publicKey.toBase58(),
         quote,
-        signedTransaction,
-      });
+      };
 
-      if (protectionEnabled && quote.protectionQuote) {
-        const protectionTransaction = await buildProtectionTransaction(
-          connection,
-          wallet.publicKey,
-          quote.protectionQuote,
+      if (needsLiveSignature && quote.unsignedTransaction) {
+        const transaction = VersionedTransaction.deserialize(
+          Buffer.from(quote.unsignedTransaction, "base64"),
         );
-        const protectionSignature = await wallet.sendTransaction(
-          protectionTransaction,
-          connection,
-        );
-        await connection.confirmTransaction(protectionSignature, "confirmed");
-        await api.createPolicy({
-          wallet: wallet.publicKey.toBase58(),
-          quote: quote.protectionQuote,
-          signature: protectionSignature,
-          tradeId: trade.id,
-        });
+        const signed = await wallet.signTransaction!(transaction);
+        payload.signedTransaction = Buffer.from(signed.serialize()).toString("base64");
       }
 
+      const trade = await api.executeTrade(payload);
       void refetchTrades();
+
+      if (protectionEnabled && quote.protectionQuote) {
+        try {
+          const onChainReady = await isTreasuryVaultReady(connection);
+          let protectionSignature: string;
+          let policyId: string | undefined;
+
+          if (onChainReady) {
+            const { transaction, policyAddress } = await prepareProtectionPurchase(
+              connection,
+              wallet.publicKey,
+              quote.protectionQuote,
+            );
+            const simulation = await connection.simulateTransaction(transaction);
+            if (simulation.value.err) {
+              throw new Error(getSimulationErrorMessage(simulation.value.logs));
+            }
+
+            protectionSignature = await wallet.sendTransaction!(transaction, connection);
+            await connection.confirmTransaction(protectionSignature, "confirmed");
+            policyId = policyAddress.toBase58();
+          } else {
+            const transaction = await buildPremiumPaymentTransaction(
+              connection,
+              wallet.publicKey,
+              quote.protectionQuote.premium,
+            );
+            const simulation = await connection.simulateTransaction(transaction);
+            if (simulation.value.err) {
+              throw new Error(getSimulationErrorMessage(simulation.value.logs));
+            }
+
+            protectionSignature = await wallet.sendTransaction!(transaction, connection);
+            await connection.confirmTransaction(protectionSignature, "confirmed");
+          }
+
+          await api.createPolicy({
+            wallet: wallet.publicKey.toBase58(),
+            quote: quote.protectionQuote,
+            signature: protectionSignature,
+            tradeId: trade.id,
+            policyId,
+          });
+
+          toast.success(
+            trade.simulated
+              ? "Trade recorded in fallback mode and protection purchased."
+              : "Trade executed and protection purchased.",
+          );
+        } catch (error) {
+          const message =
+            error instanceof Error
+              ? error.message
+              : "Protection purchase failed unexpectedly.";
+          toast.error(`Trade completed, but protection failed: ${message}`);
+        }
+
+        return;
+      }
+
       toast.success(
-        protectionEnabled && quote.protectionQuote
-          ? "Trade executed and protection purchased."
+        trade.simulated
+          ? "Trade recorded in ShieldFi fallback mode."
           : "Trade executed successfully.",
       );
     } catch (error) {

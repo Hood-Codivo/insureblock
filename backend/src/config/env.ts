@@ -35,7 +35,7 @@ const envSchema = z.object({
     .default("D9h2DtVzQjJ65SWPBnUn8JpTiubgpaGZ9b1HV5KnyQLN"),
   JUPITER_API_BASE_URL: z
     .string()
-    .default("https://lite-api.jup.ag"),
+    .default("https://api.jup.ag"),
   JUPITER_API_KEY: z.string().optional(),
   DEFAULT_SLIPPAGE_BPS: z.coerce.number().default(50),
   PROTOCOL_PREMIUM_SHARE_BPS: z.coerce.number().default(1500),

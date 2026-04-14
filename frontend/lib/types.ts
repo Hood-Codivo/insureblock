@@ -255,11 +255,12 @@ export interface YieldActionPayload {
 export interface ExecuteTradePayload {
   wallet: string;
   quote: TradeQuote;
-  signedTransaction: string;
+  signedTransaction?: string;
 }
 
 export interface ExecuteTradeResult {
   id: string;
   signature: string;
   status: TradeStatus;
+  simulated: boolean;
 }

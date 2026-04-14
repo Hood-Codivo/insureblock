@@ -76,6 +76,10 @@ function buildFallbackRoute(
   ];
 }
 
+function buildFallbackExecutionSignature() {
+  return `simulated-${randomUUID()}`;
+}
+
 function getJupiterHeaders(env: Env) {
   return env.JUPITER_API_KEY
     ? { "x-api-key": env.JUPITER_API_KEY }
@@ -265,9 +269,9 @@ export class TradeService {
         protectionQuote,
         unsignedTransaction: null,
         requestId: null,
-        executable: false,
+        executable: true,
         warning:
-          "Live Jupiter transaction assembly is unavailable right now. Quote remains indicative.",
+          "Live Jupiter execution is unavailable right now. ShieldFi can still record this trade in fallback mode.",
       };
     }
   }
@@ -290,11 +294,75 @@ export class TradeService {
     return trade;
   }
 
+  private async finalizeExecution(
+    input: ExecuteTradeInput,
+    execution: {
+      signature: string;
+      status: "confirmed" | "failed";
+      simulated: boolean;
+    },
+  ): Promise<ExecuteTradeResult> {
+    const revenueSplit = splitRevenue(
+      input.quote.feeAmount,
+      this.env.PROTOCOL_TRADING_FEE_SHARE_BPS,
+    );
+    const trade = await this.recordTrade({
+      wallet: input.wallet,
+      inputToken: input.quote.inputToken,
+      outputToken: input.quote.outputToken,
+      inputAmount: input.quote.inputAmount,
+      outputAmount: input.quote.expectedOutputAmount,
+      executionPrice: input.quote.executionPrice,
+      marketPrice: input.quote.marketPrice,
+      slippageBps: input.quote.slippageBps,
+      priceImpactPct: input.quote.priceImpactPct,
+      feeAmount: input.quote.feeAmount,
+      feeUsd: input.quote.feeUsd,
+      reserveRevenueAmount: revenueSplit.reserveRevenueAmount,
+      protocolRevenueAmount: revenueSplit.protocolRevenueAmount,
+      routePlan: input.quote.routePlan,
+      provider: input.quote.provider,
+      status: execution.status,
+      transactionSignature: execution.signature,
+    });
+
+    await this.store.recordHistory({
+      id: `HIST-${randomUUID().slice(0, 6).toUpperCase()}`,
+      type: "trade",
+      token: input.quote.outputToken,
+      amount: input.quote.expectedOutputAmount,
+      status: trade.status === "failed" ? "failed" : "confirmed",
+      signature: execution.signature,
+      timestamp: new Date().toISOString(),
+      description: `Executed ${input.quote.inputAmount} ${input.quote.inputToken} -> ${input.quote.expectedOutputAmount} ${input.quote.outputToken}`,
+      wallet: input.wallet,
+    });
+
+    return {
+      id: trade.id,
+      signature: execution.signature,
+      status: trade.status,
+      simulated: execution.simulated,
+    };
+  }
+
   async executeTrade(input: ExecuteTradeInput): Promise<ExecuteTradeResult> {
-    if (!input.quote.executable || !input.quote.requestId) {
-      throw new Error(
-        "This quote is not executable yet. Verify Jupiter execution is configured.",
-      );
+    const canExecuteLiveTrade = Boolean(
+      input.quote.executable &&
+        input.quote.requestId &&
+        input.quote.unsignedTransaction,
+    );
+
+    if (!canExecuteLiveTrade) {
+      return this.finalizeExecution(input, {
+        signature: buildFallbackExecutionSignature(),
+        status: "confirmed",
+        simulated: true,
+      });
+    }
+
+    if (!input.signedTransaction) {
+      throw new Error("A signed Jupiter transaction is required for live trade execution.");
     }
 
     const response = await fetch(getJupiterExecuteUrl(this.env), {
@@ -323,47 +391,11 @@ export class TradeService {
       throw new Error("Trade execution did not return a transaction signature.");
     }
 
-    const revenueSplit = splitRevenue(
-      input.quote.feeAmount,
-      this.env.PROTOCOL_TRADING_FEE_SHARE_BPS,
-    );
-    const trade = await this.recordTrade({
-      wallet: input.wallet,
-      inputToken: input.quote.inputToken,
-      outputToken: input.quote.outputToken,
-      inputAmount: input.quote.inputAmount,
-      outputAmount: input.quote.expectedOutputAmount,
-      executionPrice: input.quote.executionPrice,
-      marketPrice: input.quote.marketPrice,
-      slippageBps: input.quote.slippageBps,
-      priceImpactPct: input.quote.priceImpactPct,
-      feeAmount: input.quote.feeAmount,
-      feeUsd: input.quote.feeUsd,
-      reserveRevenueAmount: revenueSplit.reserveRevenueAmount,
-      protocolRevenueAmount: revenueSplit.protocolRevenueAmount,
-      routePlan: input.quote.routePlan,
-      provider: input.quote.provider,
+    return this.finalizeExecution(input, {
+      signature,
       status: payload.status === "failed" ? "failed" : "confirmed",
-      transactionSignature: signature,
+      simulated: false,
     });
-
-    await this.store.recordHistory({
-      id: `HIST-${randomUUID().slice(0, 6).toUpperCase()}`,
-      type: "trade",
-      token: input.quote.outputToken,
-      amount: input.quote.expectedOutputAmount,
-      status: trade.status === "failed" ? "failed" : "confirmed",
-      signature,
-      timestamp: new Date().toISOString(),
-      description: `Executed ${input.quote.inputAmount} ${input.quote.inputToken} -> ${input.quote.expectedOutputAmount} ${input.quote.outputToken}`,
-      wallet: input.wallet,
-    });
-
-    return {
-      id: trade.id,
-      signature,
-      status: trade.status,
-    };
   }
 
   private async buildPositions(

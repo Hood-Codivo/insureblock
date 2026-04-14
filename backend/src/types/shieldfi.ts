@@ -174,13 +174,14 @@ export interface CreateTradeInput {
 export interface ExecuteTradeInput {
   wallet: string;
   quote: TradeQuote;
-  signedTransaction: string;
+  signedTransaction?: string;
 }
 
 export interface ExecuteTradeResult {
   id: string;
   signature: string;
   status: TradeStatus;
+  simulated: boolean;
 }
 
 export interface PortfolioPosition {

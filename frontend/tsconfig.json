@@ -18,10 +18,7 @@
     "next-env.d.ts",
     "**/*.ts",
     "**/*.tsx",
-    ".next/types/**/*.ts",
-    ".next-build/types/**/*.ts",
-    ".next-out/types/**/*.ts",
-    "../.next-frontend-out/types/**/*.ts"
+    ".next/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"
